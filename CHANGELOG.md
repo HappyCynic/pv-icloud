@@ -7,6 +7,12 @@ each version.
 
 ## [Unreleased]
 
+### Changed
+
+- Release workflow: a release published from GitHub's release form, such as the link in a
+  maintenance pull request, now gets the container image notes added to it, instead of the
+  workflow failing because the release already exists.
+
 ## [0.3.1] - 2026-11-30
 
 Maintenance release: dependency updates only, no change in behaviour.
