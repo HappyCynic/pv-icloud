@@ -123,5 +123,21 @@ jobs:
           EOF
           prerelease=()
           [[ "$GITHUB_REF_NAME" == *-* ]] && prerelease=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" --title "pv-icloud $version" \
-            --notes-file notes.md --generate-notes --verify-tag "${prerelease[@]}"
+          # A release published from GitHub's release form (e.g. the link in a maintenance pull
+          # request) already exists when its tag push gets here: add the image notes to it.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            body=$(gh release view "$GITHUB_REF_NAME" --json body --jq .body)
+            if grep -q '^## Container image' <<<"$body"; then
+              echo "Release $GITHUB_REF_NAME already has the image notes."
+              exit 0
+            fi
+            if [ -z "$body" ]; then
+              body=$(gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
+                -f tag_name="$GITHUB_REF_NAME" --jq .body)
+            fi
+            { cat notes.md; echo; printf '%s\n' "$body"; } > combined.md
+            gh release edit "$GITHUB_REF_NAME" --notes-file combined.md "${prerelease[@]}"
+          else
+            gh release create "$GITHUB_REF_NAME" --title "pv-icloud $version" \
+              --notes-file notes.md --generate-notes --verify-tag "${prerelease[@]}"
+          fi
