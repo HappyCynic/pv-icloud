@@ -7,6 +7,26 @@ each version.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-11-30
+
+Maintenance release: dependency updates only, no change in behaviour.
+
+### Changed
+
+- Since 0.3.0 (merged Dependabot updates): python-dateutil 2.9.0.post0 → 4.0.0, starlette
+  1.7.0 → 1.10.0, opentelemetry-api 1.45.1 → 1.45.2, tzdata 2026.5 → 2026.6, certifi
+  2026.7.22 → 2026.10.19; GitHub Actions, devcontainer and agent pipeline updates.
+- Dev dependencies: pytest-asyncio 1.4.1 → 1.5.0, types-python-dateutil and types-pyyaml
+  stubs. ruff stays at 0.17.3: 0.17.5 adds a SIM102 finding in `tests/test_repo_policy.py`.
+- Devcontainer: docker-outside-of-docker feature 1.10.2 → 1.10.3.
+- Dependabot now runs on Monday mornings (America/Chicago), before the weekly maintenance
+  run that folds its updates into one pull request.
+
+### Security
+
+- `pip-audit` of the locked dependencies: no known vulnerabilities. No open Dependabot
+  alerts.
+
 ## [0.3.0] - 2026-10-15
 
 ### Added
@@ -173,7 +193,8 @@ each version.
   and build provenance; Compose template; host firewall guide for outbound traffic
   (`docs/egress.md`).
 
-[Unreleased]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/HappyCynic/pv-icloud/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/HappyCynic/pv-icloud/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/HappyCynic/pv-icloud/releases/tag/v0.1.0

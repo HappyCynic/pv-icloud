@@ -1,6 +1,6 @@
 [project]
 name = "pv-icloud"
-version = "0.3.0"
+version = "0.3.1"
 description = "Private iCloud MCP: an MCP server for iCloud Mail, Calendar and Contacts (multi-account), read-only by default with opt-in mail, calendar and contact writes"
 requires-python = ">=3.14"
 readme = "README.md"
