@@ -7,17 +7,32 @@ each version.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-08
+
+Maintenance release: dependency updates only, no change in behaviour.
+
 ### Changed
 
-- Release workflow: a release published from GitHub's release form, such as the link in a
-  maintenance pull request, now gets the container image notes added to it, instead of the
-  workflow failing because the release already exists.
+- Dependencies: icalendar 7.3.0 → 7.3.2 (7.3.1 no longer treats a `str` passed to
+  `from_ical` as a file path to read), pyyaml 6.0.3 → 6.0.4 (fixes exponential merge-key
+  expansion).
+- Dev dependencies: types-python-dateutil 2.9.0.20261104 → 2.9.0.20261122, types-pyyaml
+  6.0.12.20261113 → 6.0.12.20261122. ruff stays at 0.17.3: 0.17.6 still adds a SIM102
+  finding in `tests/test_repo_policy.py`.
+
+### Security
+
+- `pip-audit` of the locked dependencies: no known vulnerabilities.
 
 ## [0.3.1] - 2026-11-30
 
 Maintenance release: dependency updates only, no change in behaviour.
 
 ### Changed
+
+- Release workflow: a release published from GitHub's release form, such as the link in a
+  maintenance pull request, now gets the container image notes added to it, instead of the
+  workflow failing because the release already exists.
 
 - Since 0.3.0 (merged Dependabot updates): python-dateutil 2.9.0.post0 → 4.0.0, starlette
   1.7.0 → 1.10.0, opentelemetry-api 1.45.1 → 1.45.2, tzdata 2026.5 → 2026.6, certifi
@@ -199,7 +214,8 @@ Maintenance release: dependency updates only, no change in behaviour.
   and build provenance; Compose template; host firewall guide for outbound traffic
   (`docs/egress.md`).
 
-[Unreleased]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/HappyCynic/pv-icloud/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/HappyCynic/pv-icloud/compare/v0.1.0...v0.2.0
