@@ -709,3 +709,14 @@ def test_session_start_hook_only_syncs_dependencies() -> None:
     commands = [h["command"] for g in settings["hooks"]["SessionStart"] for h in g["hooks"]]
     assert commands and all("uv sync --frozen --all-groups" in c for c in commands)
     assert all(c.rstrip().endswith("exit 0") for c in commands)
+
+
+def test_release_job_adds_image_notes_to_a_release_from_the_release_form() -> None:
+    # The maintainer publishes releases from GitHub's release form (the link in a maintenance
+    # pull request), which creates the release before its tag push reaches the release job.
+    # The job must add the image notes to that release instead of failing to create it again.
+    text = (ROOT / ".github" / "workflows" / "image.yml").read_text()
+    job = text[text.index("\n  release:") :]
+    view = job.index('gh release view "$GITHUB_REF_NAME"')
+    assert view < job.index("gh release edit") and view < job.index("gh release create")
+    assert "^## Container image" in job  # a re-run does not add the notes twice

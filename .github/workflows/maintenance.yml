@@ -26,7 +26,7 @@ jobs:
       contents: read # the agent pushes with the Claude app's token, not this one
       id-token: write # Claude GitHub App token exchange
     steps:
-      - uses: HappyCynic/.github/actions/agent-maintenance@9c54c0f0bf3b1d2601ed567b3ac8039f2d87de76 # main 2026-12-01
+      - uses: HappyCynic/.github/actions/agent-maintenance@2fda1230bbcc458ec7914b714d0585a73e27f0d1 # main 2026-12-01
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           versioned: "true"
