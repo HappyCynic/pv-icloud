@@ -158,6 +158,18 @@ class MailIndex:
             db.close()
             self._local.db = None
 
+    # --- meta --------------------------------------------------------------------------
+
+    def get_meta(self, key: str) -> str | None:
+        row = self._db().execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._write_lock:
+            db = self._db()
+            db.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
+            db.commit()
+
     # --- folders -----------------------------------------------------------------------
 
     def folders(self) -> list[IndexedFolder]:

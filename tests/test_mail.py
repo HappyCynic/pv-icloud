@@ -75,6 +75,61 @@ class TestSync:
         harness.run_sync()
         assert [m.subject for m in harness.index.search(folders=["INBOX"])] == ["recent"]
 
+    def test_widened_window_backfills_older_mail(self, server, tmp_path):
+        deliver(server, "INBOX", days_ago=800, subject="ancient")
+        deliver(server, "INBOX", days_ago=3, subject="recent")
+        Harness(server, make_config(tmp_path).account("alice"), tmp_path).run_sync()
+        # Nothing changed in iCloud; only max_age_days grew (config change + restart).
+        h = Harness(server, make_config(tmp_path, max_age_days=1000).account("alice"), tmp_path)
+        h.run_sync()
+        assert [m.subject for m in h.index.search(folders=["INBOX"])] == ["recent", "ancient"]
+
+    def test_narrowed_window_drops_aged_out_mail(self, server, tmp_path):
+        deliver(server, "INBOX", days_ago=800, subject="ancient")
+        deliver(server, "INBOX", days_ago=3, subject="recent")
+        cfg = make_config(tmp_path, max_age_days=1000)
+        Harness(server, cfg.account("alice"), tmp_path).run_sync()
+        h = Harness(server, make_config(tmp_path).account("alice"), tmp_path)
+        h.run_sync()
+        assert [m.subject for m in h.index.search(folders=["INBOX"])] == ["recent"]
+
+    def test_window_change_rechecks_folders_once(self, server, tmp_path):
+        deliver(server, "INBOX", subject="x")
+        Harness(server, make_config(tmp_path).account("alice"), tmp_path).run_sync()
+        h = Harness(server, make_config(tmp_path, max_age_days=1000).account("alice"), tmp_path)
+        server.commands.clear()
+        h.run_sync()
+        assert [c for c in server.commands if c[:2] == ("UID", "SEARCH")]
+        server.commands.clear()
+        h.run_sync()
+        assert not [c for c in server.commands if c[:2] in (("UID", "SEARCH"), ("UID", "FETCH"))]
+
+    def test_window_change_retried_after_folder_failure(self, server, tmp_path, monkeypatch):
+        deliver(server, "INBOX", days_ago=800, subject="ancient in inbox")
+        deliver(server, "Work", days_ago=800, subject="ancient at work")
+        Harness(server, make_config(tmp_path).account("alice"), tmp_path).run_sync()
+        h = Harness(server, make_config(tmp_path, max_age_days=1000).account("alice"), tmp_path)
+        real = h.sync.sync_folder
+
+        def failing(client, name, **kw):
+            if name == "Work":
+                from pv_icloud.mail.imap import ImapError
+
+                raise ImapError("NO [UNAVAILABLE]")
+            return real(client, name, **kw)
+
+        monkeypatch.setattr(h.sync, "sync_folder", failing)
+        h.run_sync()
+        assert [m.subject for m in h.index.search(folders=["INBOX", "Work"])] == [
+            "ancient in inbox"
+        ]
+        monkeypatch.setattr(h.sync, "sync_folder", real)
+        h.run_sync()
+        assert {m.subject for m in h.index.search(folders=["INBOX", "Work"])} == {
+            "ancient in inbox",
+            "ancient at work",
+        }
+
     def test_new_mail_deletions_and_moves_reflected(self, server, harness):
         a = deliver(server, "INBOX", subject="alpha")
         deliver(server, "INBOX", subject="beta")

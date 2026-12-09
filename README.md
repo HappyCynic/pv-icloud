@@ -300,7 +300,7 @@ See [`config/pv-icloud.example.yaml`](config/pv-icloud.example.yaml). Per accoun
 |---|---|---|
 | `mail.folders.include` / `exclude` | `"*"` / `[]` | Folder scope (display names, globs allowed) |
 | `mail.special_folders.junk` / `deleted_messages` / `drafts` | `false` | Show `Junk`, `Deleted Messages`, `Drafts` (hidden by default) |
-| `mail.max_age_days` | `730` | Index window; searches are clamped to it |
+| `mail.max_age_days` | `730` | Index window; searches are clamped to it. After a change and restart, the next sync fetches mail newly inside the window and drops mail outside it |
 | `mail.max_connections` | `2` | IMAP connections (iCloud limits per Apple ID); one is reserved for sync |
 | `mail.write.protected_folders` | `[]` | No mail write moves messages into or out of these folders; an account's list adds to the defaults' |
 | `mail.write.archive_folder` | `Archive` | Where `mail_archive` moves messages |

@@ -7,6 +7,14 @@ each version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Changing `mail.max_age_days` now takes effect on the next sync pass: older mail is indexed
+  after the window is widened, and mail outside a narrowed window is removed. Before, folders
+  that had not changed in iCloud were skipped, so the index kept its old window until it was
+  deleted. The first start after upgrading searches every folder once, which also repairs
+  indexes whose window was already widened.
+
 ### Changed
 
 - Release workflow: a release published from GitHub's release form, such as the link in a

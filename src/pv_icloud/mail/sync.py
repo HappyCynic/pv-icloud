@@ -5,7 +5,8 @@
 
 Change detection (per folder, each pass):
   * EXAMINE gives UIDVALIDITY, HIGHESTMODSEQ (CONDSTORE), UIDNEXT and EXISTS. If all match
-    the index, the folder is skipped without further round trips.
+    the index, the folder is skipped without further round trips, unless max_age_days
+    changed since the last complete pass: then every folder is searched again.
   * Otherwise one `UID SEARCH SINCE <window>` returns the server's UID set. Index-only UIDs
     were expunged, moved away, or aged out of the window -> removed. Server-only UIDs are
     fetched (newest first) with BODY.PEEK and indexed.
@@ -33,6 +34,7 @@ log = logging.getLogger(__name__)
 
 INDEX_FETCH_BYTES = 256 * 1024  # partial fetch per message for indexing
 FETCH_BATCH = 50
+WINDOW_META_KEY = "max_age_days"  # window of the last complete pass
 _MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
 
 
@@ -112,8 +114,12 @@ class MailSync:
     def window_start(self) -> dt.date:
         return self._today() - dt.timedelta(days=self.account.mail.max_age_days)
 
-    def sync_folder(self, client: ImapClient, name: str) -> int:
-        """Bring one folder's index rows in line with the server. Returns messages added."""
+    def sync_folder(self, client: ImapClient, name: str, *, recheck: bool = False) -> int:
+        """Bring one folder's index rows in line with the server. Returns messages added.
+
+        `recheck` searches the folder even when its state is unchanged (after the window
+        changed, mail outside the old window must be fetched or dropped).
+        """
         st: FolderStatus = client.examine(name)
         prev = self.index.folder(name)
         if prev and prev.uidvalidity != st.uidvalidity:
@@ -121,7 +127,8 @@ class MailSync:
             self.index.drop_folder(name)
             prev = None
         if (
-            prev
+            not recheck
+            and prev
             and st.highestmodseq is not None
             and prev.highestmodseq == st.highestmodseq
             and prev.uidnext == st.uidnext
@@ -171,16 +178,25 @@ class MailSync:
             # Excluded (or deleted) folders are purged from the index on the next sync.
             self.index.drop_folder(stale)
         names.sort(key=lambda n: (n.upper() != "INBOX", n))
+        # The skip check compares folder state only, so a changed max_age_days would never
+        # reach unchanged folders: recheck them all until one pass completes with it.
+        window = str(self.account.mail.max_age_days)
+        recheck = self.index.get_meta(WINDOW_META_KEY) != window
+        complete = True
         added = 0
         for name in names:
             if self._stop.is_set():
+                complete = False
                 break
             try:
-                added += self.sync_folder(client, name)
+                added += self.sync_folder(client, name, recheck=recheck)
                 self.status.folder_errors.pop(name, None)
             except ImapError as exc:  # folder-level failure (e.g. NO on EXAMINE)
                 log.warning("%s: folder %r failed: %s", self.account.id, name, exc)
                 self.status.folder_errors[name] = str(exc)
+                complete = False
+        if recheck and complete and not self._stop.is_set():
+            self.index.set_meta(WINDOW_META_KEY, window)
         return added
 
     def request_resync(self, *folders: str) -> None:
