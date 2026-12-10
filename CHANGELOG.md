@@ -7,6 +7,15 @@ each version.
 
 ## [Unreleased]
 
+### Fixed
+
+- Changing `mail.max_age_days` now applies to an existing index on the first pass after
+  restart: a wider window backfills the older mail and a narrower one removes it. Indexes
+  already affected are repaired on upgrade without deleting them; each folder is searched
+  once (#66).
+- Mail that ages out of the `max_age_days` window is removed from the index within a day,
+  instead of when its folder next changes. Each folder now gets one `UID SEARCH` per UTC day.
+
 ## [0.3.2] - 2026-12-08
 
 Maintenance release: dependency updates only, no change in behaviour.

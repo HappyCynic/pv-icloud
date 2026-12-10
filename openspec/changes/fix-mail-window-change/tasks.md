@@ -51,16 +51,16 @@
 
 ## 4. Docs and changelog
 
-- [ ] 4.1 `docs/design.md` Sync section, step 2: the skip also requires an unchanged window
+- [x] 4.1 `docs/design.md` Sync section, step 2: the skip also requires an unchanged window
       start, so each folder is searched once per UTC day and after a `max_age_days` change.
-- [ ] 4.2 `README.md` `mail.max_age_days` row: changing it takes effect on the next pass after
+- [x] 4.2 `README.md` `mail.max_age_days` row: changing it takes effect on the next pass after
       restart (wider backfills, narrower removes).
-- [ ] 4.3 `CHANGELOG.md` `Unreleased` → `Fixed`: changing `mail.max_age_days` now backfills or
+- [x] 4.3 `CHANGELOG.md` `Unreleased` → `Fixed`: changing `mail.max_age_days` now backfills or
       trims the existing index on the next pass, and existing indexes are repaired on upgrade
       without deleting them (#66). Aged-out mail is removed within a day.
 
 ## 5. Final checks
 
-- [ ] 5.1 Run `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` and
+- [x] 5.1 Run `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` and
       `uv run mypy`; fix anything they report.
-- [ ] 5.2 Run `openspec validate --all --strict` and fix anything it reports.
+- [x] 5.2 Run `openspec validate --all --strict` and fix anything it reports.
