@@ -117,8 +117,12 @@ so read state and flags never change.
 1. After login, `ENABLE CONDSTORE` (iCloud reports `HIGHESTMODSEQ` only once it is enabled).
 2. Every 5 minutes: `LIST`; drop index rows for folders that left the scope; `EXAMINE` each
    folder and skip it when `UIDVALIDITY`, `HIGHESTMODSEQ`, `UIDNEXT` and `EXISTS` are
-   unchanged. Most passes touch no message.
-3. For a changed folder: one `UID SEARCH SINCE <window start>`; UIDs only in the index are
+   unchanged and so is the window start (today, UTC, minus `max_age_days`) the folder was
+   last searched with. Most passes touch no message. Because the window start moves with the
+   date, each folder is searched once per UTC day, which removes aged-out mail within a day;
+   after a `max_age_days` change every folder is searched on the next pass, so a wider
+   window backfills and a narrower one trims without deleting the index.
+3. For a changed folder or window: one `UID SEARCH SINCE <window start>`; UIDs only in the index are
    removed (expunged, moved, aged out), UIDs only on the server are fetched newest first (the
    first 256 KB of each message) and indexed. A new `UIDVALIDITY` re-indexes the folder.
 4. Between passes, `IDLE` on INBOX; new or expunged mail there syncs immediately.
