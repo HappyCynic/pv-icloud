@@ -34,20 +34,20 @@
 
 ## 2. Index schema
 
-- [ ] 2.1 In `src/pv_icloud/mail/index.py`: add `window_start TEXT` to the `folders` table in
+- [x] 2.1 In `src/pv_icloud/mail/index.py`: add `window_start TEXT` to the `folders` table in
       `_SCHEMA` and set `SCHEMA_VERSION = 3`. In `__init__`, add the column with
       `ALTER TABLE` when `PRAGMA table_info(folders)` lacks it.
-- [ ] 2.2 Add `window_start: str | None` to `IndexedFolder`, select it in `folders()` and
+- [x] 2.2 Add `window_start: str | None` to `IndexedFolder`, select it in `folders()` and
       `folder()`, and add a required `window_start: dt.date` parameter to `upsert_folder()`,
       stored as an ISO date. Update existing test callers of `upsert_folder`, if any.
 
 ## 3. Sync
 
-- [ ] 3.1 In `src/pv_icloud/mail/sync.py` `sync_folder`, compute the window start once.
+- [x] 3.1 In `src/pv_icloud/mail/sync.py` `sync_folder`, compute the window start once.
       Include `prev.window_start == window.isoformat()` in the skip condition, use the same
       value for `UID SEARCH SINCE`, and pass it to `upsert_folder`. Update the module
       docstring.
-- [ ] 3.2 Run `uv run pytest tests/test_mail.py` and confirm the tests from group 1 pass.
+- [x] 3.2 Run `uv run pytest tests/test_mail.py` and confirm the tests from group 1 pass.
 
 ## 4. Docs and changelog
 

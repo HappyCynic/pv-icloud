@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 import sqlite3
 import threading
@@ -16,7 +17,7 @@ from pathlib import Path
 from ..text import fold
 from .parse import ParsedMessage, snippet
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 BODY_INDEX_CHARS = 100_000
 THREAD_MAX = 1000  # safety bound on thread discovery; results are paged by the service
 
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS folders (
     highestmodseq INTEGER,
     uidnext       INTEGER,
     messages      INTEGER NOT NULL DEFAULT 0,
-    synced_at     REAL
+    synced_at     REAL,
+    window_start  TEXT
 );
 CREATE TABLE IF NOT EXISTS messages (
     id              INTEGER PRIMARY KEY,
@@ -86,6 +88,7 @@ class IndexedFolder:
     uidnext: int | None
     messages: int
     synced_at: float | None
+    window_start: str | None  # ISO date of the last UID SEARCH SINCE; None before schema 3
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,8 @@ class IndexedMessage:
     has_attachments: bool
     size: int | None
 
+
+_FOLDER_COLS = "name, uidvalidity, highestmodseq, uidnext, messages, synced_at, window_start"
 
 _MSG_COLS = (
     "m.folder, m.uidvalidity, m.uid, m.message_id, m.in_reply_to, m.date, m.from_addr, "
@@ -133,6 +138,11 @@ class MailIndex:
                 # v1 stored no date for messages without a Date header; drop them so the
                 # next sync re-fetches them with the INTERNALDATE fallback.
                 self._delete_where(db, "date IS NULL", ())
+            columns = {r[1] for r in db.execute("PRAGMA table_info(folders)")}
+            if "window_start" not in columns:
+                # v2 did not record the window; NULL never matches, so each folder is
+                # searched once with the current window on its next sync.
+                db.execute("ALTER TABLE folders ADD COLUMN window_start TEXT")
             db.execute(
                 "INSERT OR REPLACE INTO meta (key, value) VALUES ('schema_version', ?)",
                 (str(SCHEMA_VERSION),),
@@ -161,19 +171,13 @@ class MailIndex:
     # --- folders -----------------------------------------------------------------------
 
     def folders(self) -> list[IndexedFolder]:
-        rows = self._db().execute(
-            "SELECT name, uidvalidity, highestmodseq, uidnext, messages, synced_at FROM folders"
-        )
+        rows = self._db().execute(f"SELECT {_FOLDER_COLS} FROM folders")
         return [IndexedFolder(*r) for r in rows]
 
     def folder(self, name: str) -> IndexedFolder | None:
         row = (
             self._db()
-            .execute(
-                "SELECT name, uidvalidity, highestmodseq, uidnext, messages, synced_at "
-                "FROM folders WHERE name = ?",
-                (name,),
-            )
+            .execute(f"SELECT {_FOLDER_COLS} FROM folders WHERE name = ?", (name,))
             .fetchone()
         )
         return IndexedFolder(*row) if row else None
@@ -185,8 +189,12 @@ class MailIndex:
         highestmodseq: int | None,
         uidnext: int | None,
         messages: int,
+        window_start: dt.date,
     ) -> None:
-        """Record folder state after a sync. A changed UIDVALIDITY drops the folder's rows."""
+        """Record folder state and search window after a sync.
+
+        A changed UIDVALIDITY drops the folder's rows.
+        """
         with self._write_lock:
             db = self._db()
             prev = db.execute("SELECT uidvalidity FROM folders WHERE name = ?", (name,)).fetchone()
@@ -194,12 +202,20 @@ class MailIndex:
                 self._delete_where(db, "folder = ?", (name,))
             db.execute(
                 "INSERT INTO folders"
-                " (name, uidvalidity, highestmodseq, uidnext, messages, synced_at)"
-                " VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET"
+                f" ({_FOLDER_COLS})"
+                " VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO UPDATE SET"
                 " uidvalidity = excluded.uidvalidity, highestmodseq = excluded.highestmodseq,"
                 " uidnext = excluded.uidnext, messages = excluded.messages,"
-                " synced_at = excluded.synced_at",
-                (name, uidvalidity, highestmodseq, uidnext, messages, time.time()),
+                " synced_at = excluded.synced_at, window_start = excluded.window_start",
+                (
+                    name,
+                    uidvalidity,
+                    highestmodseq,
+                    uidnext,
+                    messages,
+                    time.time(),
+                    window_start.isoformat(),
+                ),
             )
             db.commit()
 

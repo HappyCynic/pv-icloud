@@ -869,7 +869,7 @@ def test_cross_folder_search_latency(tmp_path, server):
             rows.append((f"Folder {f}", 1, i + 1, parse_message(raw), len(raw)))
     h.index.add_many(rows)
     for f in range(40):
-        h.index.upsert_folder(f"Folder {f}", 1, 1, 251, 250)
+        h.index.upsert_folder(f"Folder {f}", 1, 1, 251, 250, h.sync.window_start())
     timings = []
     for w in words * 3:
         t = time.perf_counter()

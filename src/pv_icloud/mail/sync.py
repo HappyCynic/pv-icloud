@@ -5,10 +5,14 @@
 
 Change detection (per folder, each pass):
   * EXAMINE gives UIDVALIDITY, HIGHESTMODSEQ (CONDSTORE), UIDNEXT and EXISTS. If all match
-    the index, the folder is skipped without further round trips.
+    the index and the window start (today UTC - max_age_days) equals the one the folder was
+    last searched with, the folder is skipped without further round trips. The window start
+    moves with the date and with max_age_days, so each folder is searched at least once per
+    UTC day and on the first pass after max_age_days changes.
   * Otherwise one `UID SEARCH SINCE <window>` returns the server's UID set. Index-only UIDs
     were expunged, moved away, or aged out of the window -> removed. Server-only UIDs are
-    fetched (newest first) with BODY.PEEK and indexed.
+    fetched (newest first) with BODY.PEEK and indexed. The window start is recorded only
+    after the whole fetch, so a stopped or failed folder is searched again next pass.
   * A changed UIDVALIDITY drops the folder's rows and re-indexes it.
 Message content is immutable in IMAP, so flag changes (the other half of CONDSTORE) are
 irrelevant to a content index; this replaces QRESYNC VANISHED with an equivalent UID diff,
@@ -115,6 +119,7 @@ class MailSync:
     def sync_folder(self, client: ImapClient, name: str) -> int:
         """Bring one folder's index rows in line with the server. Returns messages added."""
         st: FolderStatus = client.examine(name)
+        window = self.window_start()
         prev = self.index.folder(name)
         if prev and prev.uidvalidity != st.uidvalidity:
             log.info("%s: UIDVALIDITY changed for %r; re-indexing", self.account.id, name)
@@ -126,14 +131,11 @@ class MailSync:
             and prev.highestmodseq == st.highestmodseq
             and prev.uidnext == st.uidnext
             and prev.messages == st.messages
+            and prev.window_start == window.isoformat()
         ):
             return 0
 
-        server = (
-            set(client.uid_search("SINCE", imap_date(self.window_start())))
-            if st.messages
-            else set()
-        )
+        server = set(client.uid_search("SINCE", imap_date(window))) if st.messages else set()
         local = self.index.uids(name)
         gone = local - server
         if gone:
@@ -161,7 +163,9 @@ class MailSync:
                 rows.append((name, st.uidvalidity, fetched.uid, parsed, fetched.size))
             added += self.index.add_many(rows)
             self.status.indexed += len(rows)
-        self.index.upsert_folder(name, st.uidvalidity, st.highestmodseq, st.uidnext, st.messages)
+        self.index.upsert_folder(
+            name, st.uidvalidity, st.highestmodseq, st.uidnext, st.messages, window
+        )
         return added
 
     def full_pass(self, client: ImapClient) -> int:

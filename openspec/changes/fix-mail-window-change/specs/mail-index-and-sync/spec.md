@@ -75,4 +75,4 @@ SHALL be searched on its next sync.
 - **WHEN** the server opens an index written by schema version 2, whose folders have no
   recorded window start
 - **THEN** its message rows are kept, and the next pass sends one `UID SEARCH` for each
-  folder and fetches only the messages missing from the index
+  folder that holds mail and fetches only the messages missing from the index
