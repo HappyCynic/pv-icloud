@@ -2,25 +2,33 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 In `tests/test_mail.py` (`TestSync`), add `test_raising_window_backfills`. Deliver
+- [x] 1.1 In `tests/test_mail.py` (`TestSync`), add `test_raising_window_backfills`. Deliver
       INBOX messages 800 and 3 days old, sync with the default window, then build a new
       `Harness` with `max_age_days=1000` (via `make_config`) on the same data directory and
       sync again. Assert both are indexed and that the only `UID FETCH` fetched the
       800-day-old UID.
-- [ ] 1.2 Add `test_lowering_window_removes_old_mail`. Deliver messages 100 and 3 days old,
+- [x] 1.2 Add `test_lowering_window_removes_old_mail`. Deliver messages 100 and 3 days old,
       sync, restart with `max_age_days=30` and sync. Assert only the recent one is indexed and
       no `UID FETCH` was sent.
-- [ ] 1.3 Add `test_aged_out_mail_removed_next_day`. Deliver a message exactly at the window
+- [x] 1.3 Add `test_aged_out_mail_removed_next_day`. Deliver a message exactly at the window
       start, sync, then advance the harness sync's `_today` by one day and sync. Assert one
-      `UID SEARCH` per in-scope folder and that the message is gone. Then sync again on the
-      same day and assert there is no `UID SEARCH`.
-- [ ] 1.4 Keep `test_unchanged_folders_skip_search` passing unchanged; it covers the same-day
+      `UID SEARCH` per in-scope folder that holds mail (an empty folder needs no search) and
+      that the message is gone. Then sync again on the same day and assert there is no
+      `UID SEARCH`.
+- [x] 1.4 Keep `test_unchanged_folders_skip_search` passing unchanged; it covers the same-day
       skip.
-- [ ] 1.5 Add `test_v2_index_searches_each_folder_once`. Sync, then simulate a v2 database by
-      setting `window_start` to `NULL` and `schema_version` to `2`. Reopen `MailIndex` and
-      assert rows are kept and `schema_version` is `3`. Then sync and assert one `UID SEARCH`
-      per folder and no `UID FETCH`.
-- [ ] 1.6 If `conftest.make_config` cannot set `max_age_days` per account yet, extend it (the
+- [x] 1.5 Add `test_v2_index_searches_each_folder_once`. Sync, then simulate a v2 database by
+      dropping the `window_start` column and setting `schema_version` to `2`. Reopen
+      `MailIndex` and assert rows are kept and `schema_version` is `3`. Then sync and assert
+      one `UID SEARCH` per folder that holds mail and no `UID FETCH`.
+- [x] 1.6 Add `test_window_change_rechecks_folders_once` (from PR #67): after a window change
+      the next pass searches the folders, and the pass after it sends no `UID SEARCH` or
+      `UID FETCH`.
+- [x] 1.7 Add `test_window_change_retried_after_folder_failure` (from PR #67): raise the
+      window, make one folder fail during the next pass, and assert the other folder is
+      backfilled; the failed folder keeps its old window start and is backfilled on the pass
+      after it.
+- [x] 1.8 If `conftest.make_config` cannot set `max_age_days` per account yet, extend it (the
       fixture already takes `max_age_days`). Confirm the new tests fail against the current
       code before implementing.
 

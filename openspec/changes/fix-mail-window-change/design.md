@@ -20,8 +20,9 @@ check never sees a change to the window. Issue #66.
 **Non-Goals:**
 
 - Re-fetching messages that are already indexed. A wider window only adds the missing ones.
-- A new `state` value or progress report for a window backfill. The existing
-  `indexed_messages` counter and `state: ok` stay as they are. See Open Questions.
+- A new `state` value (such as `backfilling` on `/healthz`) or progress report for a window
+  backfill. The existing `indexed_messages` counter and `state: ok` stay as they are; this
+  can be a separate issue later.
 - Changing how `mail_search` clamps `since` (`mail/service.py`). It already uses the current
   `max_age_days`.
 
@@ -97,7 +98,5 @@ There are no new limits, paging, tools or config keys.
 
 ## Open Questions
 
-- Is the daily re-search acceptable? The alternative is to compare only `max_age_days`, which
-  is the narrowest possible fix. The proposal assumes daily re-search.
-- Should `state` report `backfilling` while a widened window is being filled? This proposal
-  leaves it at `ok`.
+None. The review on PR #68 accepted the daily re-search and kept `state: ok` during a
+window backfill (see Non-Goals).
