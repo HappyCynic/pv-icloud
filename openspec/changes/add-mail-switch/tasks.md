@@ -67,14 +67,14 @@
 
 ## 4. Docs and changelog
 
-- [ ] 4.1 `README.md` config table: `mail.enabled` row (default `true`; for Apple IDs without
+- [x] 4.1 `README.md` config table: `mail.enabled` row (default `true`; for Apple IDs without
       iCloud Mail; no mail tools, no IMAP/SMTP; `find_person` then uses contacts only); the
       `contacts.enabled` row says the contacts tools are then not listed; both off hides
       `find_person`; the `mail_write` row says it needs `mail.enabled: true`.
-- [ ] 4.2 `config/pv-icloud.example.yaml`: a commented `enabled: true` under `mail`.
-- [ ] 4.3 `docs/design.md`: per-account mail switch in the configuration and sync sections,
+- [x] 4.2 `config/pv-icloud.example.yaml`: a commented `enabled: true` under `mail`.
+- [x] 4.3 `docs/design.md`: per-account mail switch in the configuration and sync sections,
       hidden tools for turned-off sources in the per-token tools list, and `/healthz`.
-- [ ] 4.4 `CHANGELOG.md` `Unreleased`: under `Added`, per-account `mail.enabled` for Apple IDs
+- [x] 4.4 `CHANGELOG.md` `Unreleased`: under `Added`, per-account `mail.enabled` for Apple IDs
       without iCloud Mail (#70); under `Changed`, `contacts.enabled: false` now hides the
       contacts tools instead of returning an error, and `find_person` is hidden when mail and
       contacts are both off.

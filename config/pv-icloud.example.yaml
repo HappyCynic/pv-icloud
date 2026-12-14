@@ -9,6 +9,9 @@
 
 defaults:
   mail:
+    # false: no mail tools, IMAP or SMTP for the account (an Apple ID without iCloud Mail);
+    # find_person then uses contacts only.
+    # enabled: true
     # Folder names are display names; the server decodes IMAP modified UTF-7.
     folders: { include: "*", exclude: [] }
     # iCloud system folders. false (the default) hides the folder whatever `include` says;
@@ -50,7 +53,7 @@ defaults:
       # An account's own list adds to this one; a token's `protected_calendars` adds to both.
       protected_calendars: []
   contacts:
-    enabled: true              # false: no contacts tools; find_person uses mail only
+    enabled: true              # false: contacts tools not listed; find_person uses mail only
     # Contacts in these groups are hidden from every tool (group names, globs allowed).
     exclude_groups: []
 

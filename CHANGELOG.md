@@ -7,6 +7,21 @@ each version.
 
 ## [Unreleased]
 
+### Added
+
+- Per-account `mail.enabled` (default `true`) for Apple IDs without iCloud Mail, whose IMAP
+  login fails. With `false` the account gets no mail sync, index, IMAP or SMTP connection,
+  its tokens are not listed the mail tools, `/healthz` shows `"mail": "off"` for it instead
+  of a sync error, and `find_person` answers from contacts alone. An existing index file is
+  left untouched. A `mail_write` grant on such an account stops startup (#70).
+
+### Changed
+
+- With `contacts.enabled: false`, `contacts_search`, `contacts_get` and `contacts_groups`
+  are no longer listed to the account's tokens; a call to one gets the unknown-tool error
+  instead of "contacts are turned off". With mail and contacts both off, `find_person` is
+  not listed either. The server instructions for such tokens say what is turned off (#70).
+
 ## [0.3.3] - 2026-12-09
 
 Bug-fix release: a change to `mail.max_age_days` now applies to an existing mail index.
