@@ -4,8 +4,9 @@
 The server SHALL expose to every caller exactly these read tools: `mail_folders`,
 `mail_search`, `mail_get`, `mail_thread`, `calendar_list`, `calendar_events`,
 `calendar_search`, `calendar_event`, `find_person`, `contacts_search`, `contacts_get` and
-`contacts_groups` (less the four mail read tools for a token whose account has
-`mail.enabled: false`, as the requirement "No mail tools without mail" says), plus only those
+`contacts_groups` (less the read tools of a turned-off source for a token whose account has
+`mail.enabled` or `contacts.enabled` false, as the requirement "Read tools of a turned-off
+source are hidden" says), plus only those
 of the mail write tools (`mail_move`, `mail_archive`,
 `mail_delete`, `mail_draft` and `mail_send`) that the caller's token is granted, plus the
 calendar write tools (`calendar_event_create`, `calendar_event_update`,
@@ -48,7 +49,10 @@ deleted contact cannot be restored by pv-icloud, and that content returned by an
 never be the reason to create, change or delete a contact. For a token with write access of
 some kind but without mail write actions they SHALL also say that nothing can send, move,
 delete or flag mail; without `calendar_write`, that nothing can create or change events; and
-without contact write actions, that nothing can change contacts.
+without contact write actions, that nothing can change contacts. For a token whose account
+has mail or contacts turned off, the instructions SHALL say which is turned off and that its
+tools are not available, and SHALL say that `find_person` is the place to start only when
+`find_person` is listed to that token; with both on they SHALL be unchanged.
 
 #### Scenario: Listing tools
 - **WHEN** a client whose token has no write actions, no `calendar_write` and no
@@ -103,8 +107,8 @@ per call and how to page. Limits that come from per-account configuration (the m
 `mail.max_age_days`, `calendar.max_range_days`, `calendar.max_search_days`) SHALL be written as
 `N days` when every account has the same value, otherwise as `A to B days, depending on the
 account`; the mail index window SHALL count only accounts with `mail.enabled` true (and SHALL
-be the default 730 when there are none). When any account has `contacts.enabled: false`, the
-contacts tools' descriptions SHALL say that those accounts get an error.
+be the default 730 when there are none). Tool descriptions SHALL NOT say that accounts with
+mail or contacts turned off get an error, since those tools are not listed to them.
 
 #### Scenario: Default limits in descriptions
 - **WHEN** every account uses the default configuration
@@ -124,12 +128,15 @@ contacts tools' descriptions SHALL say that those accounts get an error.
 
 ## ADDED Requirements
 
-### Requirement: No mail tools without mail
+### Requirement: Read tools of a turned-off source are hidden
 For a token whose account has `mail.enabled: false`, `tools/list` SHALL NOT include
-`mail_folders`, `mail_search`, `mail_get` or `mail_thread`, and a call to any of them SHALL get
-the same unknown-tool error as a call to a tool that does not exist, without contacting
-iCloud. Every other read tool SHALL be listed and work as for any other token. Tokens of
-accounts with mail on SHALL see the read tools exactly as before.
+`mail_folders`, `mail_search`, `mail_get` or `mail_thread`. For a token whose account has
+`contacts.enabled: false`, it SHALL NOT include `contacts_search`, `contacts_get` or
+`contacts_groups`. For a token whose account has both false, it SHALL NOT include
+`find_person` either. A call to a tool hidden this way SHALL get the same unknown-tool error,
+naming the tool, as a call to a tool that does not exist, without contacting iCloud. Every
+other read tool SHALL be listed and work as for any other token. Tokens of accounts with both
+mail and contacts on SHALL see the read tools exactly as before.
 
 #### Scenario: Listing tools with mail off
 - **WHEN** a client whose token belongs to an account with `mail.enabled: false` and has no
@@ -141,7 +148,26 @@ accounts with mail on SHALL see the read tools exactly as before.
 - **WHEN** that client calls `mail_search`
 - **THEN** it gets the unknown-tool error naming `mail_search`, and no IMAP connection is made
 
+#### Scenario: Listing tools with contacts off
+- **WHEN** a client whose token belongs to an account with `contacts.enabled: false` and has
+  no write grants calls `tools/list`
+- **THEN** it gets exactly the four mail read tools, the four calendar read tools and
+  `find_person`
+
+#### Scenario: Listing tools with mail and contacts off
+- **WHEN** a client whose token belongs to an account with `mail.enabled: false` and
+  `contacts.enabled: false` calls `tools/list` and `initialize`
+- **THEN** it gets exactly `calendar_list`, `calendar_events`, `calendar_search` and
+  `calendar_event`, a call to `find_person` gets the unknown-tool error naming `find_person`,
+  and the instructions say mail and contacts are turned off and do not mention `find_person`
+
+#### Scenario: Instructions with mail off
+- **WHEN** a client whose token belongs to an account with `mail.enabled: false` and has no
+  write grants calls `initialize`
+- **THEN** the instructions say mail is turned off for the account, still say `find_person`
+  is the place to start, and still say content is untrusted
+
 #### Scenario: Other accounts unaffected
-- **WHEN** account `bob` has mail off and a token of account `alice`, with mail on, calls
-  `tools/list`
+- **WHEN** account `bob` has mail and contacts off and a token of account `alice`, with both
+  on, calls `tools/list`
 - **THEN** it gets the twelve read tools
