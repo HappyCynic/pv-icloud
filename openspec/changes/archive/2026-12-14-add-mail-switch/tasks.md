@@ -81,6 +81,6 @@
 
 ## 5. Final checks
 
-- [ ] 5.1 Run `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` and
+- [x] 5.1 Run `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` and
       `uv run mypy`; fix anything they report.
-- [ ] 5.2 Run `openspec validate --all --strict` and fix anything it reports.
+- [x] 5.2 Run `openspec validate --all --strict` and fix anything it reports.
