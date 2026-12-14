@@ -168,18 +168,41 @@ def _either(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + ", or " + items[-1]
 
 
+def _turned_off(mail_enabled: bool, contacts_enabled: bool) -> str | None:
+    if not mail_enabled and not contacts_enabled:
+        return (
+            "Mail and contacts are turned off for this account, so there are no mail or "
+            "contacts tools."
+        )
+    if not mail_enabled:
+        return "Mail is turned off for this account, so there are no mail tools."
+    if not contacts_enabled:
+        return "Contacts are turned off for this account, so there are no contacts tools."
+    return None
+
+
 def write_instructions(
     actions: frozenset[str],
     calendar_write: bool = False,
     contacts_write: frozenset[str] = frozenset(),
+    mail_enabled: bool = True,
+    contacts_enabled: bool = True,
 ) -> str:
     """Server instructions for a token with mail write actions, calendar writes or contact
-    write actions (a read-only token keeps INSTRUCTIONS unchanged)."""
+    write actions, or whose account has mail or contacts turned off. With none of these the
+    result is INSTRUCTIONS."""
     events = [] if calendar_write else ["create or change events"]
     contacts = [] if contacts_write else ["change contacts"]
-    parts = [
-        "Access to the caller's iCloud Mail, Calendar and Contacts. The read tools are read-only."
-    ]
+    if actions or calendar_write or contacts_write:
+        parts = [
+            "Access to the caller's iCloud Mail, Calendar and Contacts. The read tools are "
+            "read-only."
+        ]
+    else:
+        parts = ["Read-only access to the caller's iCloud Mail, Calendar and Contacts."]
+    off = _turned_off(mail_enabled, contacts_enabled)
+    if off:
+        parts.append(off)
     if actions:
         granted = ", ".join(
             f"{action} ({tool})" for tool, action in WRITE_TOOLS.items() if action in actions
@@ -218,7 +241,9 @@ def write_instructions(
         parts.append(
             f"Nothing here can {_either(['send, move, delete or flag mail', *events, *contacts])}."
         )
-    parts.append("To work out who someone is, start with find_person. " + UNTRUSTED_NOTE)
+    if mail_enabled or contacts_enabled:  # otherwise find_person is hidden
+        parts.append("To work out who someone is, start with find_person.")
+    parts.append(UNTRUSTED_NOTE)
     if actions:
         parts.append(WRITE_NOTE)
     if calendar_write:
@@ -237,13 +262,19 @@ _COUNT_KEYS = ("results", "messages", "folders", "calendars", "events", "contact
 @dataclass
 class AccountRuntime:
     config: AccountConfig
-    index: MailIndex
-    pool: ImapPool
-    sync: MailSync
-    mail: MailService
+    # None when the account has `mail.enabled: false`: nothing connects to IMAP or SMTP.
+    index: MailIndex | None
+    pool: ImapPool | None
+    sync: MailSync | None
+    mail: MailService | None
     calendar: CalendarService
     contacts: ContactsService
     people: PeopleService
+
+    def mail_service(self) -> MailService:
+        if self.mail is None:  # the mail tools are hidden from such an account's tokens
+            raise ToolInputError("mail is turned off for this account (mail.enabled: false)")
+        return self.mail
 
 
 class Runtime:
@@ -293,18 +324,25 @@ class Runtime:
             granted = sum(1 for a in config.accounts for t in a.tokens if t.contacts_write)
             log.warning("contact writes are enabled; %d token(s) have contacts_write", granted)
         for acct in config.accounts:
-            index = MailIndex(config.data_dir / acct.id / "mail.sqlite3")
-            # One connection of max_connections is reserved for the sync worker.
-            pool = ImapPool(
-                acct.icloud_user, acct.app_password, acct.mail.max_connections - 1, factory
-            )
+            index = pool = sync = mail = None
+            if acct.mail.enabled:
+                index = MailIndex(config.data_dir / acct.id / "mail.sqlite3")
+                # One connection of max_connections is reserved for the sync worker.
+                pool = ImapPool(
+                    acct.icloud_user, acct.app_password, acct.mail.max_connections - 1, factory
+                )
 
-            def sync_client(acct=acct) -> ImapClient:
-                client = ImapClient(acct.icloud_user, acct.app_password, factory)
-                client.connect()
-                return client
+                def sync_client(acct=acct) -> ImapClient:
+                    client = ImapClient(acct.icloud_user, acct.app_password, factory)
+                    client.connect()
+                    return client
 
-            sync = MailSync(acct, index, sync_client)
+                sync = MailSync(acct, index, sync_client)
+                writer = writer_class(pool) if writer_class else None
+                sender = None
+                if sender_class is not None and smtp_endpoint is not None:
+                    sender = sender_class(acct.icloud_user, acct.app_password, smtp_endpoint)
+                mail = MailService(acct, index, pool, sync, writer=writer, sender=sender)
             # iCloud throttles an Apple ID's CalDAV and CardDAV together, so they share a pause.
             throttle = Throttle()
             caldav = CalDavClient(
@@ -319,11 +357,6 @@ class Runtime:
                 transport=carddav_transport,
                 throttle=throttle,
             )
-            writer = writer_class(pool) if writer_class else None
-            sender = None
-            if sender_class is not None and smtp_endpoint is not None:
-                sender = sender_class(acct.icloud_user, acct.app_password, smtp_endpoint)
-            mail = MailService(acct, index, pool, sync, writer=writer, sender=sender)
             contacts = ContactsService(
                 acct,
                 carddav,
@@ -352,33 +385,46 @@ class Runtime:
     def start(self) -> None:
         if self.start_sync:
             for rt in self.accounts.values():
-                rt.sync.start()
+                if rt.sync is not None:
+                    rt.sync.start()
                 threading.Thread(
                     target=rt.contacts.warm, name=f"contacts-{rt.config.id}", daemon=True
                 ).start()
 
     def stop(self) -> None:
         for rt in self.accounts.values():
-            if self.start_sync:
+            if self.start_sync and rt.sync is not None:
                 rt.sync.stop()
-            rt.pool.close()
+            if rt.pool is not None:
+                rt.pool.close()
             rt.calendar.client.close()
             rt.contacts.client.close()
         self.feeds.close()
 
     def health(self, account_id: str | None = None) -> tuple[bool, dict]:
-        """Overall status; detail only for `account_id` (the caller's own account)."""
-        states = {acct_id: rt.sync.status.as_dict() for acct_id, rt in self.accounts.items()}
-        ok = not self.start_sync or any(
-            s["state"] in ("ok", "backfilling", "starting") for s in states.values()
+        """Overall status, over the accounts with mail on; detail only for `account_id` (the
+        caller's own account)."""
+        states = {
+            acct_id: rt.sync.status.as_dict()
+            for acct_id, rt in self.accounts.items()
+            if rt.sync is not None
+        }
+        ok = (
+            not self.start_sync
+            or not states
+            or any(s["state"] in ("ok", "backfilling", "starting") for s in states.values())
         )
         body: dict[str, Any] = {"status": "ok" if ok else "degraded"}
         if account_id in self.accounts:
-            body["account"] = {
-                "id": account_id,
-                "mail_sync": states[account_id],
-                "indexed": self.accounts[account_id].index.count(),
-            }
+            index = self.accounts[account_id].index
+            if index is None:
+                body["account"] = {"id": account_id, "mail": "off"}
+            else:
+                body["account"] = {
+                    "id": account_id,
+                    "mail_sync": states[account_id],
+                    "indexed": index.count(),
+                }
         return ok, body
 
 
@@ -508,19 +554,17 @@ def build_server(runtime: Runtime) -> MCPServer:
         return result
 
     cfg = runtime.config
-    mail_window = _days(a.mail.max_age_days for a in cfg.accounts)
+    # Only accounts with mail on see the mail tools; with none, the value is never shown.
+    mail_window = _days([a.mail.max_age_days for a in cfg.accounts if a.mail.enabled] or [730])
     max_range = _days(a.calendar.max_range_days for a in cfg.accounts)
     max_search = _days(a.calendar.max_search_days for a in cfg.accounts)
-    contacts_note = ""
-    if any(not a.contacts.enabled for a in cfg.accounts):
-        contacts_note = " Contacts are turned off for some accounts; those get an error."
 
     @mcp.tool(
         description="List the caller's iCloud Mail folders with message counts (all folders).",
         annotations=READ_ONLY,
     )
     async def mail_folders() -> dict[str, Any]:
-        return await call("mail_folders", "icloud-mail", {}, lambda rt: rt.mail.folders())
+        return await call("mail_folders", "icloud-mail", {}, lambda rt: rt.mail_service().folders())
 
     def mail_search_signature(
         query: Annotated[str | None, Field(description="Full-text terms")] = None,
@@ -547,7 +591,9 @@ def build_server(runtime: Runtime) -> MCPServer:
     async def mail_search(**kwargs: Any) -> dict[str, Any]:
         # The SDK calls tools with alias names, and `from` can't be a Python parameter.
         args = {("from_" if k == "from" else k): v for k, v in kwargs.items()}
-        return await call("mail_search", "icloud-mail", args, lambda rt: rt.mail.search(**args))
+        return await call(
+            "mail_search", "icloud-mail", args, lambda rt: rt.mail_service().search(**args)
+        )
 
     mail_search.__signature__ = inspect.signature(  # type: ignore[attr-defined]
         mail_search_signature, eval_str=True
@@ -593,7 +639,7 @@ def build_server(runtime: Runtime) -> MCPServer:
             "mail_get",
             "icloud-mail",
             {"id": id, "max_chars": max_chars, "offset": offset},
-            lambda rt: rt.mail.get(id, max_chars, offset),
+            lambda rt: rt.mail_service().get(id, max_chars, offset),
         )
 
     @mcp.tool(
@@ -620,7 +666,7 @@ def build_server(runtime: Runtime) -> MCPServer:
             "mail_thread",
             "icloud-mail",
             {"id": id, "limit": limit, "offset": offset},
-            lambda rt: rt.mail.thread(id, limit, offset),
+            lambda rt: rt.mail_service().thread(id, limit, offset),
         )
 
     @mcp.tool(
@@ -828,11 +874,7 @@ def build_server(runtime: Runtime) -> MCPServer:
             "alphabetically. `group` limits to one contact group (see contacts_groups). "
             "Results give name, company, title, emails and phones; contacts_get has the rest. "
             f"Limits: `limit` default {CONTACTS_LIMIT_DEFAULT}, max {CONTACTS_LIMIT_MAX} "
-            "contacts per call; `total` counts all matches. "
-            + PAGING_NOTE
-            + contacts_note
-            + " "
-            + UNTRUSTED_NOTE
+            "contacts per call; `total` counts all matches. " + PAGING_NOTE + " " + UNTRUSTED_NOTE
         ),
         annotations=READ_ONLY,
     )
@@ -862,7 +904,7 @@ def build_server(runtime: Runtime) -> MCPServer:
             "profiles, birthday (--MM-DD when the year is unknown), other dates, related "
             "names (spouse, children, ...), groups and the note. "
             f"Limits: the note is cut at {CONTACT_NOTE_MAX_CHARS} characters "
-            "(`note_truncated`)." + contacts_note + " " + UNTRUSTED_NOTE
+            "(`note_truncated`). " + UNTRUSTED_NOTE
         ),
         annotations=READ_ONLY,
     )
@@ -876,14 +918,19 @@ def build_server(runtime: Runtime) -> MCPServer:
     @mcp.tool(
         description=(
             "List the caller's iCloud contact groups with member counts, and the number of "
-            "contacts (all groups)." + contacts_note
+            "contacts (all groups)."
         ),
         annotations=READ_ONLY,
     )
     async def contacts_groups() -> dict[str, Any]:
         return await call("contacts_groups", "icloud-contacts", {}, lambda rt: rt.contacts.groups())
 
-    if cfg.mail_write or cfg.calendar_write or cfg.contacts_write:
+    if (
+        cfg.mail_write
+        or cfg.calendar_write
+        or cfg.contacts_write
+        or any(not a.mail.enabled or not a.contacts.enabled for a in cfg.accounts)
+    ):
         mcp.middleware.append(_per_token_surface)
     if cfg.mail_write:
         _register_write_tools(mcp, call)
@@ -937,24 +984,44 @@ def _granted_tools(caller: AccountContext | None) -> frozenset[str]:
 
 _ALL_WRITE_TOOLS = frozenset(WRITE_TOOLS) | CALENDAR_WRITE_TOOLS | frozenset(CONTACTS_WRITE_TOOLS)
 
+# Read tools hidden from the tokens of an account that turned their source off.
+MAIL_READ_TOOLS = frozenset({"mail_folders", "mail_search", "mail_get", "mail_thread"})
+CONTACTS_READ_TOOLS = frozenset({"contacts_search", "contacts_get", "contacts_groups"})
+
+
+def _hidden_tools(caller: AccountContext | None) -> frozenset[str]:
+    if caller is None:
+        return frozenset()
+    hidden: set[str] = set()
+    if not caller.mail_enabled:
+        hidden |= MAIL_READ_TOOLS
+    if not caller.contacts_enabled:
+        hidden |= CONTACTS_READ_TOOLS
+    if not caller.mail_enabled and not caller.contacts_enabled:
+        hidden.add("find_person")
+    return frozenset(hidden)
+
 
 async def _per_token_surface(ctx: ServerRequestContext[Any, Any], call_next: CallNext):
-    """Lists each token only the write tools it was granted, refuses the others exactly as
-    the SDK refuses an unknown tool, and gives a token with write actions instructions that
-    say so. A read-only token's reads pass through unchanged."""
+    """Lists each token only the write tools it was granted and the read tools of the sources
+    its account has on, refuses the others exactly as the SDK refuses an unknown tool, and
+    gives a token with write actions or a source turned off instructions that say so. Any
+    other token's requests pass through unchanged."""
     try:
         caller: AccountContext | None = current_account()
     except PermissionError:
         caller = None
-    allowed = _granted_tools(caller)
+    unlisted = (_ALL_WRITE_TOOLS - _granted_tools(caller)) | _hidden_tools(caller)
     actions = caller.mail_write if caller else frozenset()
     calendar_write = bool(caller and caller.calendar_write)
     contacts_write = caller.contacts_write if caller else frozenset()
+    mail_enabled = caller.mail_enabled if caller else True
+    contacts_enabled = caller.contacts_enabled if caller else True
     refused = None
     params = ctx.params
     if ctx.method == "tools/call" and isinstance(params, Mapping):
         name = params.get("name")
-        if name in _ALL_WRITE_TOOLS and name not in allowed:
+        if name in unlisted:
             # Let the SDK produce its own unknown-tool result, then name the tool asked for.
             refused = name
             ctx = dataclasses.replace(ctx, params={**params, "name": _NOT_GRANTED})
@@ -966,17 +1033,17 @@ async def _per_token_surface(ctx: ServerRequestContext[Any, Any], call_next: Cal
             if isinstance(item, dict) and isinstance(item.get("text"), str):
                 item["text"] = item["text"].replace(_NOT_GRANTED, refused)
     if ctx.method == "tools/list" and isinstance(result.get("tools"), list):
-        result["tools"] = [
-            t
-            for t in result["tools"]
-            if t.get("name") not in _ALL_WRITE_TOOLS or t["name"] in allowed
-        ]
+        result["tools"] = [t for t in result["tools"] if t.get("name") not in unlisted]
     elif (
         ctx.method in ("initialize", "server/discover")
-        and (actions or calendar_write or contacts_write)
+        and (
+            actions or calendar_write or contacts_write or not mail_enabled or not contacts_enabled
+        )
         and "instructions" in result
     ):
-        result["instructions"] = write_instructions(actions, calendar_write, contacts_write)
+        result["instructions"] = write_instructions(
+            actions, calendar_write, contacts_write, mail_enabled, contacts_enabled
+        )
     return result
 
 
@@ -1005,7 +1072,7 @@ def _register_write_tools(mcp: MCPServer, call: Callable[..., Any]) -> None:
             "mail_move",
             "icloud-mail",
             {"id": id, "folder": folder},
-            lambda rt: rt.mail.move(id, folder, ctx.protected_folders),
+            lambda rt: rt.mail_service().move(id, folder, ctx.protected_folders),
             write=True,
         )
 
@@ -1024,7 +1091,7 @@ def _register_write_tools(mcp: MCPServer, call: Callable[..., Any]) -> None:
             "mail_archive",
             "icloud-mail",
             {"id": id},
-            lambda rt: rt.mail.archive(id, ctx.protected_folders),
+            lambda rt: rt.mail_service().archive(id, ctx.protected_folders),
             write=True,
         )
 
@@ -1044,7 +1111,7 @@ def _register_write_tools(mcp: MCPServer, call: Callable[..., Any]) -> None:
             "mail_delete",
             "icloud-mail",
             {"id": id},
-            lambda rt: rt.mail.delete(id, ctx.protected_folders),
+            lambda rt: rt.mail_service().delete(id, ctx.protected_folders),
             write=True,
         )
 
@@ -1090,7 +1157,7 @@ def _register_write_tools(mcp: MCPServer, call: Callable[..., Any]) -> None:
                 "body": body,
                 "in_reply_to": in_reply_to,
             },
-            lambda rt: rt.mail.draft(
+            lambda rt: rt.mail_service().draft(
                 to=to or [],
                 cc=cc or [],
                 bcc=bcc or [],
@@ -1148,7 +1215,7 @@ def _register_write_tools(mcp: MCPServer, call: Callable[..., Any]) -> None:
                 "body": body,
                 "in_reply_to": in_reply_to,
             },
-            lambda rt: rt.mail.send(
+            lambda rt: rt.mail_service().send(
                 to=to or [],
                 cc=cc or [],
                 bcc=bcc or [],

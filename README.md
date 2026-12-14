@@ -298,6 +298,7 @@ See [`config/pv-icloud.example.yaml`](config/pv-icloud.example.yaml). Per accoun
 
 | Key | Default | Meaning |
 |---|---|---|
+| `mail.enabled` | `true` | `false` for an Apple ID without iCloud Mail: no mail tools for this account's tokens, no IMAP or SMTP connection, no index (an existing index file is left alone); `find_person` then uses contacts only, and with contacts off too it is not listed |
 | `mail.folders.include` / `exclude` | `"*"` / `[]` | Folder scope (display names, globs allowed) |
 | `mail.special_folders.junk` / `deleted_messages` / `drafts` | `false` | Show `Junk`, `Deleted Messages`, `Drafts` (hidden by default) |
 | `mail.max_age_days` | `730` | Index window; searches are clamped to it. A change applies on the first pass after restart: a wider window backfills older mail, a narrower one removes it |
@@ -311,14 +312,14 @@ See [`config/pv-icloud.example.yaml`](config/pv-icloud.example.yaml). Per accoun
 | `calendar.subscriptions` | `true` (example config: `false`) | Fetch subscribed (webcal) feeds from their publishers; `false` lists them without events |
 | `calendar.timezone` | from iCloud | Zone for date-only ranges and new events (IANA name, e.g. `Europe/Berlin`) |
 | `calendar.write.protected_calendars` | `[]` | Calendar display names (exact) that calendar writes never change; an account's list adds to the defaults' |
-| `contacts.enabled` | `true` | Contacts tools for this account; `find_person` then uses mail only |
+| `contacts.enabled` | `true` | `false`: the contacts tools are not listed to this account's tokens and nothing is requested from iCloud Contacts; `find_person` then uses mail only, and with mail off too it is not listed |
 | `contacts.exclude_groups` | `[]` | Hide every contact in these groups (names, globs allowed) |
 
 Per token (under `accounts[].tokens[]`, besides `label` and `sha256`):
 
 | Key | Default | Meaning |
 |---|---|---|
-| `mail_write` | `[]` | Mail write actions this token may use: `move`, `archive`, `delete`, `draft`, `send`. Needs `PV_ICLOUD_MAIL_WRITE=enabled`, otherwise startup fails |
+| `mail_write` | `[]` | Mail write actions this token may use: `move`, `archive`, `delete`, `draft`, `send`. Needs `PV_ICLOUD_MAIL_WRITE=enabled` and `mail.enabled: true`, otherwise startup fails |
 | `protected_folders` | `[]` | Added to the account's protected folders for this token only |
 | `calendar_write` | `false` | `true`: this token may create, change and delete events. Needs `PV_ICLOUD_CALENDAR_WRITE=enabled`, otherwise startup fails |
 | `protected_calendars` | `[]` | Added to the account's protected calendars for this token only |

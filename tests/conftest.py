@@ -37,8 +37,12 @@ def make_config(
     calendar_write=False,
     default_calendar=None,
     contacts_write=False,
+    alice_mail=None,
+    bob_mail=None,
+    bob_contacts=None,
 ):
-    """Accounts alice and bob. `alice_tokens` adds tokens to alice's (label -> extra keys,
+    """Accounts alice and bob (`alice_mail`: more keys in alice's `mail`; `bob_mail`,
+    `bob_contacts`: bob's own sections). `alice_tokens` adds tokens to alice's (label -> extra keys,
     hashed from `<label>-token`); `mail_write` sets PV_ICLOUD_MAIL_WRITE=enabled,
     `calendar_write` PV_ICLOUD_CALENDAR_WRITE=enabled and `contacts_write`
     PV_ICLOUD_CONTACTS_WRITE=enabled."""
@@ -65,11 +69,17 @@ def make_config(
                     "folders": {"exclude": list(alice_exclude)},
                     **({"special_folders": alice_special} if alice_special is not None else {}),
                     **({"write": alice_write} if alice_write is not None else {}),
+                    **(alice_mail or {}),
                 },
                 "calendar": alice_calendar or {},
                 "contacts": alice_contacts or {},
             },
-            {"id": "bob", "tokens": [{"label": "laptop", "sha256": sha(TOKENS["bob"])}]},
+            {
+                "id": "bob",
+                "tokens": [{"label": "laptop", "sha256": sha(TOKENS["bob"])}],
+                "mail": bob_mail or {},
+                "contacts": bob_contacts or {},
+            },
         ],
     }
     env = {

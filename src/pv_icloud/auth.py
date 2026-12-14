@@ -35,6 +35,10 @@ class AccountContext:
     protected_calendars: tuple[str, ...] = ()
     # The token's own contact write actions (ADR-0006); empty for a read-only token.
     contacts_write: frozenset[str] = frozenset()
+    # The account's `mail.enabled` and `contacts.enabled`: a turned-off source's tools are
+    # hidden from its tokens.
+    mail_enabled: bool = True
+    contacts_enabled: bool = True
     # Keys the per-token write limit; the configured hash, so never shown in repr or logs.
     token_key: str = field(default="", repr=False)
 
@@ -67,6 +71,8 @@ class TokenTable:
                     calendar_write=t.calendar_write,
                     protected_calendars=t.protected_calendars,
                     contacts_write=t.contacts_write,
+                    mail_enabled=acct.mail.enabled,
+                    contacts_enabled=acct.contacts.enabled,
                     token_key=t.sha256,
                 ),
             )

@@ -82,6 +82,12 @@ see [Calendar writes](#calendar-writes). The contact write tools exist only with
 `PV_ICLOUD_CONTACTS_WRITE=enabled` and are listed only to tokens granted their action in
 `contacts_write`; see [Contact writes](#contact-writes).
 
+A source an account turns off hides its read tools from that account's tokens: with
+`mail.enabled: false` the four mail tools, with `contacts.enabled: false` the three contacts
+tools, and with both off `find_person` as well. A call to a hidden tool gets the same
+unknown-tool error as a call to a tool that does not exist, and the server instructions for
+such a token say what is turned off.
+
 Conventions shared by all tools:
 
 - **Paging.** Every capped result takes `limit` and `offset` and returns `next_offset`
@@ -126,6 +132,13 @@ so read state and flags never change.
    removed (expunged, moved, aged out), UIDs only on the server are fetched newest first (the
    first 256 KB of each message) and indexed. A new `UIDVALIDITY` re-indexes the folder.
 4. Between passes, `IDLE` on INBOX; new or expunged mail there syncs immediately.
+
+**Mail switch.** Some Apple IDs never turned on iCloud Mail: CalDAV and CardDAV accept their
+app-specific password, but the IMAP login fails. With `mail.enabled: false` such an account
+gets no sync worker, IMAP pool, index or SMTP sender, so nothing connects to IMAP or SMTP for
+it. An index file already on disk is neither opened nor deleted, and is used again if mail is
+turned back on. `find_person` then answers from contacts alone, and a `mail_write` grant on
+the account is a config error.
 
 Unparseable messages are indexed as stubs so they are not retried every pass; a message
 without a usable `Date` is dated by its server receipt time. HTML bodies are converted to text
@@ -410,7 +423,9 @@ whose From/To/Cc match the query or a matched contact's addresses. Addresses on 
 into one person; other addresses become mail-only people. Each person gets message counts,
 first and last dates and the newest message ids; the caller's own addresses are marked
 `is_me`. It does not read calendars (a long-range calendar scan costs seconds); its description
-points the model to `calendar_search` instead.
+points the model to `calendar_search` instead. With contacts turned off it answers from mail
+alone and with mail turned off from contacts alone, each with a note saying so; with both off
+it is hidden.
 
 ## Contact writes
 
@@ -489,16 +504,17 @@ copy meanwhile.
 
 See ADR-0003. In short: config holds SHA-256 hashes of bearer tokens; each token belongs to
 one account; credentials come from `PV_ICLOUD_<ID>_ICLOUD_USER` and
-`PV_ICLOUD_<ID>_APP_PASSWORD`. Each account has its own index file, connection pool, sync
-thread, DAV clients and contacts cache. Audit lines (JSON on stdout) record account, token
+`PV_ICLOUD_<ID>_APP_PASSWORD`. Each account has its own index file, connection pool and sync
+thread (none with `mail.enabled: false`), DAV clients and contacts cache. Audit lines (JSON on stdout) record account, token
 label, tool, redacted arguments, result count and latency; search text, ids and folder names
 are reduced to their length. Write calls also carry `write: true`, and a call refused by
 the write limit has outcome `throttled`. httpx's own request log (which names every URL, so
 card and event paths and subscribed feed URLs) is kept to warnings.
 
 `/healthz` is open for container health checks and returns only `{"status"}` (503 only when
-every account's mail sync has failed). With a valid bearer token it adds the caller's own
-account's sync state.
+every account with mail on has a failed mail sync; accounts with `mail.enabled: false` do not
+count). With a valid bearer token it adds the caller's own account's sync state, or
+`"mail": "off"` for an account with mail turned off.
 
 ## Limits and edge cases
 

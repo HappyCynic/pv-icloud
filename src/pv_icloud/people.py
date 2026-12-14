@@ -85,18 +85,20 @@ def _iso(epoch: float | None) -> str | None:
 
 
 class PeopleService:
-    def __init__(self, mail: MailService, contacts: ContactsService):
+    def __init__(self, mail: MailService | None, contacts: ContactsService):
+        """`mail` is None when the account has `mail.enabled: false`: contacts alone."""
         self.mail = mail
         self.contacts = contacts
+        self.account = contacts.account
 
     def _mail_stats(
-        self, terms: list[str], addresses: set[str]
+        self, mail: MailService, terms: list[str], addresses: set[str]
     ) -> tuple[dict[str, _MailStats], bool, dt.datetime]:
         """Per casefolded address: messages it appears in, if it matches every term or is
         one of `addresses`."""
-        since = self.mail.window_start()
-        found = self.mail.index.correspondence(
-            folders=self.mail.allowed_folders(),
+        since = mail.window_start()
+        found = mail.index.correspondence(
+            folders=mail.allowed_folders(),
             terms=terms,
             addresses=sorted(addresses),
             since=since.timestamp(),
@@ -125,12 +127,14 @@ class PeopleService:
             raise ToolInputError("offset must be >= 0")
 
         notes: list[str] = []
+        if self.mail is None:
+            notes.append("Mail is turned off for this account; showing contacts only.")
         snap = Snapshot.empty()
         if self.contacts.enabled:
             try:
                 snap = self.contacts.snapshot()
             except DavError as exc:
-                log.warning("%s find_person: contacts unavailable: %s", self.mail.account.id, exc)
+                log.warning("%s find_person: contacts unavailable: %s", self.account.id, exc)
                 notes.append("iCloud Contacts is unavailable right now; showing mail only.")
         else:
             notes.append("Contacts are turned off for this account; showing mail only.")
@@ -139,9 +143,13 @@ class PeopleService:
 
         matched = [cid for cid, card in snap.contacts.items() if matches(card, terms)]
         wanted = {a.casefold() for cid in matched for a in snap.contacts[cid].email_addresses()}
-        stats, truncated, since = self._mail_stats(terms, wanted)
+        stats: dict[str, _MailStats] = {}
+        truncated = False
+        since: dt.datetime | None = None
+        if self.mail is not None:
+            stats, truncated, since = self._mail_stats(self.mail, terms, wanted)
 
-        own = {self.mail.account.icloud_user.casefold()}
+        own = {self.account.icloud_user.casefold()}
         if snap.me:
             own |= {a.casefold() for a in snap.contacts[snap.me].email_addresses()}
 
@@ -188,7 +196,7 @@ class PeopleService:
             "total": len(rows),
             "offset": offset,
             "next_offset": end if end < len(rows) else None,
-            "mail_searched_since": since.date().isoformat(),
+            "mail_searched_since": since.date().isoformat() if since else None,
         }
         if truncated:
             out["mail_scan_truncated"] = True
