@@ -41,10 +41,10 @@
 
 ## 2. Config and auth
 
-- [ ] 2.1 `src/pv_icloud/config.py`: add `MailConfig.enabled: bool = True`, parse
+- [x] 2.1 `src/pv_icloud/config.py`: add `MailConfig.enabled: bool = True`, parse
       `mail.enabled` with `_bool` (account over `defaults.mail`), and reject `mail_write`
       grants on a mail-off account.
-- [ ] 2.2 `src/pv_icloud/auth.py`: add `AccountContext.mail_enabled` and `.contacts_enabled`
+- [x] 2.2 `src/pv_icloud/auth.py`: add `AccountContext.mail_enabled` and `.contacts_enabled`
       and set them in `TokenTable`.
 
 ## 3. Runtime and tools

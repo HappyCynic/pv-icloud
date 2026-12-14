@@ -86,6 +86,9 @@ class MailWriteConfig:
 @dataclass(frozen=True)
 class MailConfig:
     folders: Scope  # its `hidden` holds the special folders not turned on
+    # Off: no sync, index, IMAP pool or SMTP sender, and no mail tools (Apple IDs without
+    # iCloud Mail, #70). The other settings are still validated.
+    enabled: bool = True
     max_age_days: int = 730
     max_connections: int = 2
     write: MailWriteConfig = MailWriteConfig()
@@ -396,6 +399,7 @@ def parse_config(raw: Mapping[str, Any], env: Mapping[str, str], data_dir: Path)
                 ),
                 where=f"{where}.mail.folders",
             ),
+            enabled=_bool(mail_raw.get("enabled", True), f"{where}.mail.enabled"),
             max_age_days=_positive_int(mail_raw.get("max_age_days", 730), f"{where}.max_age_days"),
             max_connections=_positive_int(
                 mail_raw.get("max_connections", 2), f"{where}.max_connections"
@@ -410,6 +414,11 @@ def parse_config(raw: Mapping[str, Any], env: Mapping[str, str], data_dir: Path)
             # One connection is reserved for the sync worker (ADR-0003).
             raise ConfigError(f"{where}.mail.max_connections must be at least 2")
         for token in tokens:
+            if token.mail_write and not mail.enabled:
+                raise ConfigError(
+                    f"{where}: token {token.label!r} has mail_write but mail.enabled is false; "
+                    "turn mail on or remove the grant"
+                )
             if "send" in token.mail_write and mail.write.send_from is None:
                 raise ConfigError(
                     f"{where}: token {token.label!r} has send in mail_write but "
