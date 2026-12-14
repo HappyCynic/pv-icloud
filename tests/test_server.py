@@ -11,6 +11,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -115,6 +116,8 @@ def _app_env(config, smtp=None, alice_cards=None):
     runtime.upstreams = ups  # type: ignore[attr-defined]
     runtime.smtp = smtp  # type: ignore[attr-defined]
     for rt in runtime.accounts.values():
+        if rt.sync is None:  # mail.enabled: false
+            continue
         client = rt.sync._client_factory()
         rt.sync.full_pass(client)
         client.close()
@@ -1729,3 +1732,223 @@ def test_instructions_for_contact_tokens(contacts_env):
     assert "Nothing here can send, move, delete or flag mail, or change contacts." in planner
     scribe = surface(client, token("scribe"))["instructions"]
     assert "create or change events, or change contacts" in scribe
+
+
+# --- mail and contacts switches (add-mail-switch, #70) ------------------------------------
+
+MAIL_READ = {"mail_folders", "mail_search", "mail_get", "mail_thread"}
+CONTACTS_READ = {"contacts_search", "contacts_get", "contacts_groups"}
+CALENDAR_READ = {"calendar_list", "calendar_events", "calendar_search", "calendar_event"}
+
+
+def bob_server(runtime) -> FakeServer:
+    return runtime.upstreams.servers["bob@icloud.com"]
+
+
+@pytest.fixture
+def mail_off_env(tmp_path):
+    """bob has mail off (and a mail window that must not count); alice has everything on."""
+    yield from _app_env(make_config(tmp_path, bob_mail={"enabled": False, "max_age_days": 30}))
+
+
+@pytest.fixture
+def contacts_off_env(tmp_path):
+    yield from _app_env(make_config(tmp_path, bob_contacts={"enabled": False}))
+
+
+@pytest.fixture
+def both_off_env(tmp_path):
+    config = make_config(tmp_path, bob_mail={"enabled": False}, bob_contacts={"enabled": False})
+    yield from _app_env(config)
+
+
+def tool_names(client, tok) -> set[str]:
+    return {t["name"] for t in rpc(client, "tools/list", token=tok).json()["result"]["tools"]}
+
+
+def test_mail_off_builds_nothing_for_mail_and_never_connects(tmp_path, smtp):
+    config = make_config(tmp_path, mail_write=True, bob_mail={"enabled": False})
+    ups = Upstreams()
+    for s in ups.servers.values():
+        s.folder("INBOX")
+    users = (("alice@icloud.com", "1"), ("bob@icloud.com", "2"))
+    caldav = FakeCalDav({user: FakeAccount(dsid, []) for user, dsid in users})
+    carddav = FakeCardDav({user: FakeBook(dsid) for user, dsid in users})
+    runtime = Runtime(
+        config,
+        conn_factory=ups.factory,
+        start_sync=True,
+        caldav_transport=caldav.transport(),
+        carddav_transport=carddav.transport(),
+        smtp_endpoint=smtp.endpoint,
+    )
+    bob = runtime.accounts["bob"]
+    assert (bob.index, bob.pool, bob.sync, bob.mail) == (None, None, None, None)
+    alice = runtime.accounts["alice"]
+    assert alice.mail is not None and alice.mail.sender is not None
+    runtime.start()
+    try:
+        deadline = time.monotonic() + 5
+        while alice.sync is not None and alice.sync.status.state != "ok":
+            assert time.monotonic() < deadline, alice.sync.status
+            time.sleep(0.01)
+    finally:
+        runtime.stop()
+    assert ups.servers["alice@icloud.com"].connections > 0
+    assert ups.servers["bob@icloud.com"].connections == 0
+    assert not (tmp_path / "data" / "bob").exists()
+
+
+def test_mail_off_leaves_an_existing_index_alone(tmp_path):
+    existing = tmp_path / "data" / "bob" / "mail.sqlite3"
+    existing.parent.mkdir(parents=True)
+    existing.write_bytes(b"not really sqlite, and never opened")
+    config = make_config(tmp_path, bob_mail={"enabled": False})
+    runtime = Runtime(config, conn_factory=Upstreams().factory, start_sync=False)
+    runtime.start()
+    runtime.stop()
+    assert existing.read_bytes() == b"not really sqlite, and never opened"
+    assert [p.name for p in existing.parent.iterdir()] == ["mail.sqlite3"]
+
+
+def test_mail_off_hides_the_mail_tools(mail_off_env, caplog):
+    client, runtime = mail_off_env
+    assert tool_names(client, TOKENS["bob"]) == READ_TOOLS - MAIL_READ
+    assert tool_names(client, TOKENS["alice"]) == READ_TOOLS
+    with caplog.at_level(logging.INFO, logger="pv_icloud.audit"):
+        for name, args in (
+            ("mail_search", {"query": "secret"}),
+            ("mail_folders", {}),
+            ("mail_get", {"id": "x"}),
+            ("mail_thread", {"id": "x"}),
+        ):
+            out = call_tool(client, TOKENS["bob"], name, args)
+            assert out["isError"] is True and out["content"][0]["text"] == f"Unknown tool: {name}"
+    assert bob_server(runtime).connections == 0 and audit_lines(caplog) == []
+    # Other tools still work for bob, and alice's mail is untouched.
+    cals = call_tool(client, TOKENS["bob"], "calendar_list")["structuredContent"]
+    assert [c["name"] for c in cals["calendars"]] == ["bob home"]
+    out = call_tool(client, TOKENS["alice"], "mail_search", {"query": "secret"})
+    assert [r["subject"] for r in out["structuredContent"]["results"]] == ["alice secret plans"]
+
+
+def test_mail_window_counts_only_accounts_with_mail(mail_off_env):
+    client, _ = mail_off_env  # bob: max_age_days 30, but mail off
+    tools = rpc(client, "tools/list", token=TOKENS["alice"]).json()["result"]["tools"]
+    by_name = {t["name"]: t for t in tools}
+    assert "last 730 days" in by_name["mail_search"]["description"]
+    assert "last 730 days" in by_name["find_person"]["description"]
+
+
+def test_find_person_with_mail_off(mail_off_env):
+    client, runtime = mail_off_env
+    out = call_tool(client, TOKENS["bob"], "find_person", {"query": "secret friend"})
+    found = out["structuredContent"]
+    [person] = found["people"]
+    assert person["contact_id"] == "bob-friend" and person["mail"] is None
+    assert found["mail_searched_since"] is None
+    assert any("Mail is turned off" in n for n in found["notes"])
+    assert bob_server(runtime).connections == 0
+
+
+def test_contacts_off_hides_the_contacts_tools(contacts_off_env):
+    client, runtime = contacts_off_env
+    assert tool_names(client, TOKENS["bob"]) == READ_TOOLS - CONTACTS_READ
+    assert tool_names(client, TOKENS["alice"]) == READ_TOOLS
+    book = runtime.carddav.books["bob@icloud.com"]
+    book.fail = 503  # any CardDAV request for bob would now fail loudly
+    for name, args in (
+        ("contacts_search", {"query": "secret"}),
+        ("contacts_get", {"id": "bob-friend"}),
+        ("contacts_groups", {}),
+    ):
+        out = call_tool(client, TOKENS["bob"], name, args)
+        assert out["isError"] is True and out["content"][0]["text"] == f"Unknown tool: {name}"
+    # find_person still answers from mail, saying contacts are off (not unavailable).
+    out = call_tool(client, TOKENS["bob"], "find_person", {"query": "secret"})
+    assert out["structuredContent"]["notes"] == [
+        "Contacts are turned off for this account; showing mail only."
+    ]
+
+
+def test_no_description_says_some_accounts_get_an_error(both_off_env):
+    client, _ = both_off_env
+    tools = rpc(client, "tools/list", token=TOKENS["alice"]).json()["result"]["tools"]
+    assert {t["name"] for t in tools} == READ_TOOLS
+    for t in tools:
+        assert "get an error" not in t["description"], t["name"]
+        assert "turned off" not in t["description"], t["name"]
+
+
+def test_both_off_leaves_only_the_calendar(both_off_env):
+    client, runtime = both_off_env
+    assert tool_names(client, TOKENS["bob"]) == CALENDAR_READ
+    assert tool_names(client, TOKENS["alice"]) == READ_TOOLS
+    out = call_tool(client, TOKENS["bob"], "find_person", {"query": "secret"})
+    assert out["isError"] is True and out["content"][0]["text"] == "Unknown tool: find_person"
+    assert bob_server(runtime).connections == 0
+
+
+@pytest.mark.parametrize(
+    ("bob", "off", "find"),
+    [
+        ({"bob_mail": {"enabled": False}}, "Mail is", True),
+        ({"bob_contacts": {"enabled": False}}, "Contacts are", True),
+        (
+            {"bob_mail": {"enabled": False}, "bob_contacts": {"enabled": False}},
+            "Mail and contacts are",
+            False,
+        ),
+    ],
+)
+def test_instructions_say_what_is_turned_off(tmp_path, bob, off, find):
+    from pv_icloud.server import INSTRUCTIONS
+
+    for client, _ in _app_env(make_config(tmp_path, **bob)):
+        text = surface(client, TOKENS["bob"])["instructions"]
+        assert f"{off} turned off for this account" in text
+        assert ("find_person" in text) is find
+        assert text.startswith("Read-only access") and "untrusted" in text
+        assert "Nothing here can send, move, delete or flag mail" in text
+        # alice, with everything on, gets exactly the read-only instructions.
+        assert surface(client, TOKENS["alice"])["instructions"] == INSTRUCTIONS
+
+
+def test_instructions_unchanged_with_everything_on():
+    from pv_icloud.server import INSTRUCTIONS, write_instructions
+
+    assert write_instructions(frozenset()) == INSTRUCTIONS
+    on = write_instructions(frozenset({"draft"}), mail_enabled=True, contacts_enabled=True)
+    assert on == write_instructions(frozenset({"draft"}))
+    text = write_instructions(frozenset(), calendar_write=True, contacts_enabled=False)
+    assert "Contacts are turned off for this account" in text
+    assert "calendar_event_create" in text and "find_person" in text
+
+
+def test_healthz_with_mail_off(mail_off_env):
+    client, _ = mail_off_env
+    r = client.get("/healthz", headers={"authorization": f"Bearer {TOKENS['bob']}"})
+    assert r.status_code == 200
+    assert r.json() == {"status": "ok", "account": {"id": "bob", "mail": "off"}}
+    r = client.get("/healthz", headers={"authorization": f"Bearer {TOKENS['alice']}"})
+    assert {"mail_sync", "indexed"} <= set(r.json()["account"])
+
+
+def test_health_status_counts_only_accounts_with_mail(tmp_path):
+    def runtime(**kw) -> Runtime:
+        return Runtime(make_config(tmp_path, **kw), conn_factory=lambda: None, start_sync=True)
+
+    every = runtime()
+    for rt in every.accounts.values():
+        assert rt.sync is not None
+        rt.sync.status.state = "error"
+    assert every.health()[0] is False  # every account's sync failing: degraded
+    one = runtime(bob_mail={"enabled": False})
+    alice = one.accounts["alice"].sync
+    assert alice is not None
+    alice.status.state = "ok"
+    assert one.health() == (True, {"status": "ok"})
+    alice.status.state = "error"
+    assert one.health()[0] is False
+    none = runtime(alice_mail={"enabled": False}, bob_mail={"enabled": False})
+    assert none.health() == (True, {"status": "ok"})

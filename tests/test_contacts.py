@@ -561,6 +561,29 @@ class TestFindPerson:
         assert "unavailable" in out["notes"][0]
         assert {"Jane Doe", "Janet Smith"} <= set(by_name(out))
 
+    def test_mail_off_answers_from_contacts_alone(self, server, fake, tmp_path):
+        account = make_config(tmp_path, alice_mail={"enabled": False}).account("alice")
+        client = CardDavClient("alice@icloud.com", "app-pw", transport=fake.transport())
+        svc = PeopleService(None, ContactsService(account, client, clock=Clock()))
+        out = svc.find("jane")
+        jane = by_name(out)["Jane Doe"]
+        assert jane["contact_id"] == "jane-file" and jane["mail"] is None
+        assert out["mail_searched_since"] is None and "mail_scan_truncated" not in out
+        assert out["notes"] == ["Mail is turned off for this account; showing contacts only."]
+        # The owner's card comes last, marked from the me-card alone.
+        owner = svc.find("alice")["people"]
+        assert owner[-1]["contact_id"] == "me-uid" and owner[-1]["is_me"] is True
+        assert server.connections == 0
+
+    def test_mail_and_contacts_off_asks_nothing(self, server, fake, tmp_path):
+        account = make_config(
+            tmp_path, alice_mail={"enabled": False}, alice_contacts={"enabled": False}
+        ).account("alice")
+        client = CardDavClient("alice@icloud.com", "app-pw", transport=fake.transport())
+        out = PeopleService(None, ContactsService(account, client, clock=Clock())).find("jane")
+        assert out["people"] == [] and len(out["notes"]) == 2
+        assert server.connections == 0 and fake.requests == []
+
     def test_paging_and_validation(self, people):
         svc = people()
         first = svc.find("jan", limit=1)

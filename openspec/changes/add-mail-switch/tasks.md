@@ -2,42 +2,42 @@
 
 ## 1. Tests first
 
-- [ ] 1.1 Config tests (`tests/test_units.py` or wherever config loading is tested):
+- [x] 1.1 Config tests (`tests/test_units.py` or wherever config loading is tested):
       `mail.enabled` defaults to true; `defaults.mail.enabled: false` with an account override
       `true`; a non-boolean value fails naming the account and `mail.enabled`; a token with
       `mail_write` on an account with mail off fails naming the account, token, `mail_write`
       and `mail.enabled`; mail off without grants loads. `TokenTable` sets
       `AccountContext.mail_enabled` and `.contacts_enabled` from the account config.
-- [ ] 1.2 Runtime tests (`tests/test_server.py`): with sync on and an account with mail off,
+- [x] 1.2 Runtime tests (`tests/test_server.py`): with sync on and an account with mail off,
       the fake IMAP server sees no connection for it, no SMTP sender is built for it even with
       `PV_ICLOUD_MAIL_WRITE=enabled`, `data/<id>/mail.sqlite3` is not created, and an existing
       file there is left byte for byte unchanged after start and stop. Another account with
       mail on still syncs.
-- [ ] 1.3 Tool surface tests, mail: a token of a mail-off account lists exactly the eight
+- [x] 1.3 Tool surface tests, mail: a token of a mail-off account lists exactly the eight
       non-mail read tools; `mail_search`, `mail_folders`, `mail_get` and `mail_thread` each get
       the unknown-tool error naming the tool, with no IMAP connection; a token of another
       account still lists all twelve. The `mail_search` description's window counts only
       mail-on accounts.
-- [ ] 1.4 Tool surface tests, contacts: a token of a contacts-off account lists the four mail
+- [x] 1.4 Tool surface tests, contacts: a token of a contacts-off account lists the four mail
       read tools, the four calendar read tools and `find_person`; `contacts_search`,
       `contacts_get` and `contacts_groups` each get the unknown-tool error naming the tool,
       with no CardDAV request. Update the existing tests that expect a "turned off" tool error
       from the contacts tools (`tests/test_contacts.py`) to expect this instead. No tool
       description says that some accounts get an error.
-- [ ] 1.5 Tool surface tests, both off: a token of an account with mail and contacts off lists
+- [x] 1.5 Tool surface tests, both off: a token of an account with mail and contacts off lists
       exactly the four calendar read tools, and `find_person` gets the unknown-tool error
       naming it.
-- [ ] 1.6 Instructions tests: a mail-off token's `initialize` instructions say mail is turned
+- [x] 1.6 Instructions tests: a mail-off token's `initialize` instructions say mail is turned
       off and still point to `find_person`; a contacts-off token's say contacts are turned off;
       a both-off token's say both and do not mention `find_person`; a token with everything on
       gets exactly today's instructions, read-only and with write grants.
-- [ ] 1.7 `/healthz` tests: a mail-off account's token gets `account.mail` `off` and no
+- [x] 1.7 `/healthz` tests: a mail-off account's token gets `account.mail` `off` and no
       `mail_sync` or `indexed`; one mail-on account `ok` plus one mail-off account gives
       200 `ok`; every account mail-off gives 200 `ok`; existing degraded test unchanged.
-- [ ] 1.8 `find_person` tests (`tests/test_contacts.py`): mail off returns contacts with `mail`
+- [x] 1.8 `find_person` tests (`tests/test_contacts.py`): mail off returns contacts with `mail`
       null, `mail_searched_since` null and the "mail is turned off" note, with no IMAP
       connection; the owner's card comes last with `is_me` true.
-- [ ] 1.9 Confirm the new tests fail against the current code.
+- [x] 1.9 Confirm the new tests fail against the current code.
 
 ## 2. Config and auth
 

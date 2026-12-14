@@ -689,6 +689,52 @@ class TestContactsWriteSwitch:
         assert tok.contacts_write == frozenset()
 
 
+class TestMailSwitch:
+    """`mail.enabled` (add-mail-switch, #70)."""
+
+    def test_default_on(self, tmp_path):
+        assert write_config(tmp_path, env={}).account("x").mail.enabled is True
+        assert make_config(tmp_path).account("bob").mail.enabled is True
+
+    def test_account_value_over_defaults(self, tmp_path):
+        cfg = write_config(tmp_path, env={}, defaults={"enabled": False})
+        assert cfg.account("x").mail.enabled is False
+        cfg = write_config(tmp_path, env={}, defaults={"enabled": False}, mail={"enabled": True})
+        assert cfg.account("x").mail.enabled is True
+
+    @pytest.mark.parametrize("value", ["no", 0, None, "false"])
+    def test_not_a_boolean(self, tmp_path, value):
+        with pytest.raises(ConfigError) as err:
+            write_config(tmp_path, env={}, mail={"enabled": value})
+        assert "account x" in str(err.value) and "mail.enabled" in str(err.value)
+
+    def test_grant_with_mail_turned_off(self, tmp_path):
+        with pytest.raises(ConfigError) as err:
+            write_config(tmp_path, token={"mail_write": ["archive"]}, mail={"enabled": False})
+        for part in ("account x", "'agent'", "mail_write", "mail.enabled"):
+            assert part in str(err.value)
+        # Without a grant, mail may be off with the switch on or off.
+        for env in (WRITE_ON, {}):
+            cfg = write_config(tmp_path, env=env, mail={"enabled": False})
+            assert cfg.account("x").mail.enabled is False
+
+    def test_other_mail_settings_still_validated(self, tmp_path):
+        with pytest.raises(ConfigError, match="max_connections"):
+            write_config(tmp_path, env={}, mail={"enabled": False, "max_connections": 1})
+
+    def test_token_table_carries_the_switches(self, tmp_path):
+        tokens = [{"label": "agent", "sha256": sha("agent")}]
+        cfg = write_config(
+            tmp_path, env={}, tokens=tokens, mail={"enabled": False}, contacts={"enabled": False}
+        )
+        ctx = TokenTable(cfg).resolve("agent")
+        assert ctx is not None
+        assert (ctx.mail_enabled, ctx.contacts_enabled) == (False, False)
+        ctx = TokenTable(make_config(tmp_path)).resolve(TOKENS["alice"])
+        assert ctx is not None
+        assert (ctx.mail_enabled, ctx.contacts_enabled) == (True, True)
+
+
 class TestContactsWriteConfig:
     def test_token_defaults(self, tmp_path):
         [tok] = write_config(tmp_path, env={}).account("x").tokens
