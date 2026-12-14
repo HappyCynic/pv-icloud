@@ -49,21 +49,21 @@
 
 ## 3. Runtime and tools
 
-- [ ] 3.1 `src/pv_icloud/server.py` `Runtime`: make `AccountRuntime.index`, `.pool`, `.sync`
+- [x] 3.1 `src/pv_icloud/server.py` `Runtime`: make `AccountRuntime.index`, `.pool`, `.sync`
       and `.mail` optional and build none of them (nor a writer or sender) for a mail-off
       account; update `start`, `stop` and `health` as in the design.
-- [ ] 3.2 `_per_token_surface`: add `MAIL_READ_TOOLS`, `CONTACTS_READ_TOOLS` and
+- [x] 3.2 `_per_token_surface`: add `MAIL_READ_TOOLS`, `CONTACTS_READ_TOOLS` and
       `_hidden_tools(caller)`; hide and refuse those tools (and `find_person` when both are
       off) through the not-granted path.
-- [ ] 3.3 Instructions: pass `mail_enabled` and `contacts_enabled` to `write_instructions`,
+- [x] 3.3 Instructions: pass `mail_enabled` and `contacts_enabled` to `write_instructions`,
       add the "turned off" sentence, drop the `find_person` pointer when it is hidden, and
       replace the instructions for such tokens even when they have no write grants.
-- [ ] 3.4 `build_server`: compute the mail window over mail-on accounts only, with 730 when
+- [x] 3.4 `build_server`: compute the mail window over mail-on accounts only, with 730 when
       there are none; remove `contacts_note` from the contacts and `find_person`
       descriptions.
-- [ ] 3.5 `src/pv_icloud/people.py`: `PeopleService` without a `MailService` answers from
+- [x] 3.5 `src/pv_icloud/people.py`: `PeopleService` without a `MailService` answers from
       contacts alone, as in the design.
-- [ ] 3.6 Run `uv run pytest` and confirm the tests from group 1 pass.
+- [x] 3.6 Run `uv run pytest` and confirm the tests from group 1 pass.
 
 ## 4. Docs and changelog
 
