@@ -7,6 +7,10 @@ each version.
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-15
+
+Per-account `mail.enabled` switch, plus dependency updates.
+
 ### Added
 
 - Per-account `mail.enabled` (default `true`) for Apple IDs without iCloud Mail, whose IMAP
@@ -21,6 +25,14 @@ each version.
   are no longer listed to the account's tokens; a call to one gets the unknown-tool error
   instead of "contacts are turned off". With mail and contacts both off, `find_person` is
   not listed either. The server instructions for such tokens say what is turned off (#70).
+- Dependencies: uvicorn 0.54.0 → 0.55.0 (removes a ~40 ms keep-alive delay with
+  `--workers` or `--reload` on asyncio; access logs now show the raw request target).
+- Dev dependencies: httpx 0.28.1 → 0.29.0. ruff stays at 0.17.3: 0.17.6 still adds a
+  SIM102 finding in `tests/test_repo_policy.py`.
+
+### Security
+
+- `pip-audit` of the locked dependencies: no known vulnerabilities.
 
 ## [0.3.3] - 2026-12-09
 
@@ -242,7 +254,8 @@ Maintenance release: dependency updates only, no change in behaviour.
   and build provenance; Compose template; host firewall guide for outbound traffic
   (`docs/egress.md`).
 
-[Unreleased]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.3...HEAD
+[Unreleased]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.4...HEAD
+[0.3.4]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.0...v0.3.1
