@@ -7,6 +7,20 @@ each version.
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-22
+
+Maintenance release: dependency updates only.
+
+### Changed
+
+- Dev dependencies: types-pyyaml 6.0.12.20261122 → 6.0.12.20261206. ruff stays at 0.17.3:
+  0.17.6 still adds a SIM102 finding in `tests/test_repo_policy.py`. cryptography stays at
+  50.0.2: 51.0.1 is a major update and is left for the maintainer.
+
+### Security
+
+- `pip-audit` of the locked dependencies: no known vulnerabilities.
+
 ## [0.3.4] - 2026-12-15
 
 Per-account `mail.enabled` switch, plus dependency updates.
@@ -254,7 +268,8 @@ Maintenance release: dependency updates only, no change in behaviour.
   and build provenance; Compose template; host firewall guide for outbound traffic
   (`docs/egress.md`).
 
-[Unreleased]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.4...HEAD
+[Unreleased]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.5...HEAD
+[0.3.5]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.4...v0.3.5
 [0.3.4]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.3...v0.3.4
 [0.3.3]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.2...v0.3.3
 [0.3.2]: https://github.com/HappyCynic/pv-icloud/compare/v0.3.1...v0.3.2
